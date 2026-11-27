@@ -473,6 +473,8 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
   .js .step[data-reveal],.js .why-card[data-reveal],.js .quote[data-reveal],.js .rate-row[data-reveal],.js .stats[data-reveal]{transform:none}
   .faq-a p{opacity:1;transform:none}
 }
+
+.btn.sent{background:linear-gradient(120deg,#22c55e,#16a34a)!important;box-shadow:0 10px 26px rgba(22,163,74,.4)!important;transition:background .3s}
 </style>
 <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -658,7 +660,7 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
             <p>Quick-turn, smaller freight.</p>
           </div>
           <div class="rate-fig">
-            <div class="rate"><span data-count="7" data-suffix="%">7%</span></div>
+            <div class="rate"><span data-count="6" data-suffix="%">6%</span></div>
             <small>dispatch fee</small>
           </div>
         </div>
@@ -671,7 +673,7 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
             <p>Time-sensitive and local freight.</p>
           </div>
           <div class="rate-fig">
-            <div class="rate"><span data-count="8" data-suffix="%">8%</span></div>
+            <div class="rate"><span data-count="7" data-suffix="%">7%</span></div>
             <small>dispatch fee</small>
           </div>
         </div>
@@ -731,7 +733,7 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
     <div class="grid grid-4">
       <div class="why-card" data-reveal style="--d:0ms"><div class="why-no">01</div><h3>One dedicated dispatcher</h3><p>A direct line to the person booking your loads — not a rotating queue.</p></div>
       <div class="why-card" data-reveal style="--d:80ms"><div class="why-no">02</div><h3>No long-term contracts</h3><p>Stay because it’s working, not because you’re locked in.</p></div>
-      <div class="why-card" data-reveal style="--d:160ms"><div class="why-no">03</div><h3>Simple, upfront fees</h3><p>Just 5% to 8% depending on your truck — you know it before the load is booked.</p></div>
+      <div class="why-card" data-reveal style="--d:160ms"><div class="why-no">03</div><h3>Simple, upfront fees</h3><p>Just 5% to 7% depending on your truck — you know it before the load is booked.</p></div>
       <div class="why-card" data-reveal style="--d:240ms"><div class="why-no">04</div><h3>Answers at 2 a.m.</h3><p>Breakdowns and reschedules don’t keep office hours, and neither do we.</p></div>
     </div>
   </div>
@@ -793,7 +795,7 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
       </div>
       <div class="faq-item">
         <button class="faq-q" aria-expanded="false">How much does dispatch cost?<span class="plus"></span></button>
-        <div class="faq-a"><div><p>Our fee is a percentage of the load’s gross rate: Dry Van, Reefer and Power Only / Sprinters 5%, Hotshot 7% and Box Truck 8%. It’s explained up front, before any load is booked.</p></div></div>
+        <div class="faq-a"><div><p>Our fee is a percentage of the load’s gross rate: Dry Van, Reefer and Power Only / Sprinters 5%, Hotshot 6% and Box Truck 7%. It’s explained up front, before any load is booked.</p></div></div>
       </div>
       <div class="faq-item">
         <button class="faq-q" aria-expanded="false">Which trucks do you dispatch?<span class="plus"></span></button>
@@ -1020,10 +1022,11 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
       'Number of trucks: ' + form.trucks.value + '\n\n' +
       'Message:\n' + (form.message.value.trim() || '(no message)');
 
-    var label = sendBtn.textContent;
-    sendBtn.disabled = true; sendBtn.textContent = 'Sending…';
-    setNote('');
-
+    var saved = {
+      name: name, phone: phone, email: email,
+      equipment: form.equipment.value, trucks: form.trucks.value,
+      message: form.message.value
+    };
     var payload = {
       _subject: 'New dispatch request from ' + name,
       _template: 'table',
@@ -1031,32 +1034,37 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
       Name: name,
       Phone: phone,
       Email: email || 'not provided',
-      'Truck type': form.equipment.value,
-      'Number of trucks': form.trucks.value,
-      Message: form.message.value.trim() || '(no message)'
+      'Truck type': saved.equipment,
+      'Number of trucks': saved.trucks,
+      Message: saved.message.trim() || '(no message)'
     };
     if (email) payload._replyto = email;
 
+    /* show success immediately, deliver in the background */
+    form.reset();
+    setNote('✓ Thank you! Your request was sent. We will call you shortly.', '#16a34a');
+    sendBtn.classList.add('sent');
+    setTimeout(function () { sendBtn.classList.remove('sent'); }, 1800);
+
     fetch('https://formsubmit.co/ajax/' + TO_EMAIL, {
       method: 'POST',
+      keepalive: true,
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(payload)
     })
     .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
     .then(function (res) {
-      if (res.ok && (res.d.success === true || res.d.success === 'true')) {
-        form.reset();
-        setNote('✓ Thank you! Your request was sent. We will call you shortly.', '#16a34a');
-      } else { throw new Error((res.d && res.d.message) || 'failed'); }
+      if (!(res.ok && (res.d.success === true || res.d.success === 'true'))) throw new Error('failed');
     })
     .catch(function () {
-      /* fallback: open the visitor's email app with everything pre-filled */
-      setNote('Opening your email app to send the request… or call (754) 225-2528.', '#e5484d');
+      /* delivery failed: put their details back and fall back to their email app */
+      form.name.value = saved.name; form.phone.value = saved.phone; form.email.value = saved.email;
+      form.equipment.value = saved.equipment; form.trucks.value = saved.trucks; form.message.value = saved.message;
+      setNote('Could not send online. Opening your email app — or call (754) 225-2528.', '#e5484d');
       window.location.href = 'mailto:' + TO_EMAIL +
         '?subject=' + encodeURIComponent('Dispatch request from ' + name) +
         '&body=' + encodeURIComponent(details);
-    })
-    .finally(function () { sendBtn.disabled = false; sendBtn.textContent = label; });
+    });
   });
   form.querySelectorAll('input').forEach(function (i) {
     i.addEventListener('input', function () { i.classList.remove('err'); });
