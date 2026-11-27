@@ -992,17 +992,22 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
     });
   });
 
-  /* ---- contact form -> emails info.axdispatch@gmail.com (FormSubmit, no signup/key needed) ---- */
+  /* ---- contact form -> emails info.axdispatch@gmail.com ----
+     Option A (recommended): Web3Forms. Get a free key at https://web3forms.com (enter your email, key arrives instantly), paste it below.
+     Option B: leave W3F_KEY empty to use FormSubmit (requires clicking its one-time activation email first). */
   var TO_EMAIL = 'info.axdispatch@gmail.com';
+  var W3F_KEY  = '';   // <-- paste your Web3Forms access key here
 
   var form = document.getElementById('contactForm');
   var note = document.getElementById('formNote');
   var sendBtn = form.querySelector('button[type="submit"]');
+  var busy = false;
 
   function setNote(msg, color) { note.textContent = msg; note.style.color = color || ''; }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
+    if (busy) return;
     var name = form.name.value.trim();
     var phone = form.phone.value.trim();
     var email = form.email.value.trim();
@@ -1014,56 +1019,59 @@ a.contact-item:hover .ci-ic{transform:rotate(-8deg) scale(1.08)}
     });
     if (!ok) { setNote('Please add your name and phone number.', '#e5484d'); return; }
 
-    var details =
-      'Name: ' + name + '\n' +
-      'Phone: ' + phone + '\n' +
-      'Email: ' + (email || '(not provided)') + '\n' +
-      'Truck type: ' + form.equipment.value + '\n' +
-      'Number of trucks: ' + form.trucks.value + '\n\n' +
-      'Message:\n' + (form.message.value.trim() || '(no message)');
+    var msg = form.message.value.trim() || '(no message)';
+    var equipment = form.equipment.value, trucks = form.trucks.value;
 
-    var saved = {
-      name: name, phone: phone, email: email,
-      equipment: form.equipment.value, trucks: form.trucks.value,
-      message: form.message.value
-    };
-    var payload = {
-      _subject: 'New dispatch request from ' + name,
-      _template: 'table',
-      _captcha: 'false',
-      Name: name,
-      Phone: phone,
-      Email: email || 'not provided',
-      'Truck type': saved.equipment,
-      'Number of trucks': saved.trucks,
-      Message: saved.message.trim() || '(no message)'
-    };
-    if (email) payload._replyto = email;
+    var url, payload;
+    if (W3F_KEY) {
+      url = 'https://api.web3forms.com/submit';
+      payload = {
+        access_key: W3F_KEY,
+        subject: 'New dispatch request from ' + name,
+        from_name: 'AX Dispatch Website',
+        name: name, phone: phone, email: email || 'not provided',
+        'Truck type': equipment, 'Number of trucks': trucks, message: msg
+      };
+      if (email) payload.replyto = email;
+    } else {
+      url = 'https://formsubmit.co/ajax/' + TO_EMAIL;
+      payload = {
+        _subject: 'New dispatch request from ' + name,
+        _template: 'table', _captcha: 'false',
+        Name: name, Phone: phone, Email: email || 'not provided',
+        'Truck type': equipment, 'Number of trucks': trucks, Message: msg
+      };
+      if (email) payload._replyto = email;
+    }
 
-    /* show success immediately, deliver in the background */
-    form.reset();
-    setNote('✓ Thank you! Your request was sent. We will call you shortly.', '#16a34a');
-    sendBtn.classList.add('sent');
-    setTimeout(function () { sendBtn.classList.remove('sent'); }, 1800);
+    busy = true;
+    sendBtn.disabled = true;
+    var oldLabel = sendBtn.textContent;
+    sendBtn.textContent = 'Sending…';
+    setNote('Sending your request…', '');
 
-    fetch('https://formsubmit.co/ajax/' + TO_EMAIL, {
+    fetch(url, {
       method: 'POST',
-      keepalive: true,
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(payload)
     })
-    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
     .then(function (res) {
-      if (!(res.ok && (res.d.success === true || res.d.success === 'true'))) throw new Error('failed');
+      var good = res.ok && (res.d.success === true || res.d.success === 'true');
+      if (!good) { console.error('Form delivery failed:', res.d); throw new Error(res.d.message || 'failed'); }
+      form.reset();
+      setNote('✓ Thank you! Your request was sent. We will call you shortly.', '#16a34a');
+      sendBtn.classList.add('sent');
+      setTimeout(function () { sendBtn.classList.remove('sent'); }, 1800);
     })
     .catch(function () {
-      /* delivery failed: put their details back and fall back to their email app */
-      form.name.value = saved.name; form.phone.value = saved.phone; form.email.value = saved.email;
-      form.equipment.value = saved.equipment; form.trucks.value = saved.trucks; form.message.value = saved.message;
-      setNote('Could not send online. Opening your email app — or call (754) 225-2528.', '#e5484d');
-      window.location.href = 'mailto:' + TO_EMAIL +
-        '?subject=' + encodeURIComponent('Dispatch request from ' + name) +
-        '&body=' + encodeURIComponent(details);
+      /* keep what they typed so nothing is lost */
+      setNote('Sorry, we could not send your request. Please call (754) 225-2528 or email ' + TO_EMAIL + '.', '#e5484d');
+    })
+    .then(function () {
+      busy = false;
+      sendBtn.disabled = false;
+      sendBtn.textContent = oldLabel;
     });
   });
   form.querySelectorAll('input').forEach(function (i) {
